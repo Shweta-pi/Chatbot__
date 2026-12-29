@@ -1,0 +1,506 @@
+
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+    <title>Smart Support Chatbot</title>
+
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+            font-family: Arial, sans-serif;
+        }
+
+        body {
+            background: #f0f2f5;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            min-height: 100vh;
+        }
+
+        .chat-container {
+            width: 420px;
+            height: 600px;
+            max-width: 95%;
+            background: white;
+            border-radius: 12px;
+            box-shadow: 0 4px 15px rgba(0, 0, 0, 0.1);
+            display: flex;
+            flex-direction: column;
+            overflow: hidden;
+        }
+
+        .chat-header {
+            background: #2563eb;
+            color: white;
+            padding: 20px;
+            text-align: center;
+            position: relative;
+        }
+
+        .chat-header h2 {
+            font-size: 20px;
+        }
+
+        .chat-header p {
+            font-size: 12px;
+            margin-top: 5px;
+        }
+
+        .chat-messages {
+            flex: 1;
+            padding: 20px;
+            overflow-y: auto;
+        }
+
+        .message {
+            padding: 12px;
+            margin-bottom: 12px;
+            border-radius: 10px;
+            max-width: 85%;
+            font-size: 14px;
+            line-height: 1.5;
+            overflow-wrap: anywhere;
+        }
+
+        .message-time {
+            display: block;
+            margin-top: 6px;
+            font-size: 11px;
+            opacity: 0.7;
+        }
+
+        .bot-message {
+            background: #e5e7eb;
+            color: #111827;
+        }
+
+        .user-message {
+            background: #2563eb;
+            color: white;
+            margin-left: auto;
+        }
+
+        .chat-input {
+            display: flex;
+            padding: 15px;
+            border-top: 1px solid #ddd;
+            gap: 10px;
+        }
+
+        .chat-input input {
+            flex: 1;
+            min-width: 0;
+            padding: 12px;
+            border: 1px solid #ccc;
+            border-radius: 6px;
+            outline: none;
+        }
+
+        .chat-input button {
+            background: #2563eb;
+            color: white;
+            border: none;
+            padding: 12px 18px;
+            border-radius: 6px;
+            cursor: pointer;
+        }
+
+        .chat-input button:hover {
+            background: #1d4ed8;
+        }
+
+        .chat-input button:disabled {
+            opacity: 0.6;
+            cursor: not-allowed;
+        }
+
+        .typing {
+            color: #666;
+            font-size: 12px;
+            margin-bottom: 10px;
+        }
+
+        .clear-button {
+            position: absolute;
+            right: 12px;
+            top: 12px;
+            border: 1px solid rgba(255, 255, 255, 0.65);
+            border-radius: 6px;
+            padding: 6px 9px;
+            color: white;
+            background: transparent;
+            cursor: pointer;
+        }
+
+        .clear-button:disabled {
+            opacity: 0.6;
+            cursor: not-allowed;
+        }
+
+        @media (max-width: 480px) {
+            body {
+                align-items: stretch;
+            }
+
+            .chat-container {
+                width: 100%;
+                max-width: none;
+                height: 100vh;
+                height: 100dvh;
+                border-radius: 0;
+            }
+
+            .chat-header {
+                padding-top: 40px;
+            }
+        }
+    </style>
+
+</head>
+
+<body>
+
+    <div class="chat-container">
+
+        <div class="chat-header">
+            <button type="button" class="clear-button" id="clearButton" onclick="clearChat()">
+                Clear chat
+            </button>
+            <h2>Smart Support Chatbot</h2>
+            <p>Your virtual assistant is online</p>
+        </div>
+
+        <div class="chat-messages" id="chatMessages">
+
+        </div>
+
+        <div class="chat-input">
+
+            <input
+                type="text"
+                id="userInput"
+                placeholder="Type your message..."
+                autocomplete="off"
+            >
+
+            <button id="sendButton" onclick="sendMessage()">
+                Send
+            </button>
+
+        </div>
+
+    </div>
+
+    <script>
+
+        // Get CSRF token from browser cookies
+
+        function getCookie(name) {
+
+            let cookieValue = null;
+
+            if (document.cookie && document.cookie !== "") {
+
+                const cookies = document.cookie.split(";");
+
+                for (let cookie of cookies) {
+
+                    cookie = cookie.trim();
+
+                    if (cookie.startsWith(name + "=")) {
+
+                        cookieValue = decodeURIComponent(
+                            cookie.substring(name.length + 1)
+                        );
+
+                        break;
+                    }
+                }
+            }
+
+            return cookieValue;
+        }
+
+
+        // Display a message in the chat window
+
+        function displayMessage(message, sender, timestamp = new Date()) {
+
+            const chatMessages =
+                document.getElementById("chatMessages");
+
+            const messageElement =
+                document.createElement("div");
+
+            messageElement.className =
+                "message " + sender + "-message";
+
+            const messageText = document.createElement("span");
+            messageText.textContent = message;
+
+            const messageTime = document.createElement("time");
+            const parsedTimestamp = new Date(timestamp);
+            messageTime.className = "message-time";
+            messageTime.dateTime = parsedTimestamp.toISOString();
+            messageTime.textContent = parsedTimestamp.toLocaleTimeString([], {
+                hour: "numeric",
+                minute: "2-digit"
+            });
+
+            messageElement.appendChild(messageText);
+            messageElement.appendChild(messageTime);
+
+            chatMessages.appendChild(messageElement);
+
+            chatMessages.scrollTop =
+                chatMessages.scrollHeight;
+        }
+
+
+        // Restore the messages saved for this browser session
+
+        async function loadConversationHistory() {
+
+            const chatMessages =
+                document.getElementById("chatMessages");
+
+            try {
+
+                const response = await fetch("/history/");
+                const data = await response.json();
+
+                if (!response.ok) {
+                    throw new Error(data.error || "Could not load conversation history.");
+                }
+
+                if (data.messages.length === 0) {
+                    displayMessage(
+                        "Hello! Welcome to Smart Support. How can I help you today?",
+                        "bot"
+                    );
+                    return;
+                }
+
+                chatMessages.textContent = "";
+
+                for (const item of data.messages) {
+                    const sender = item.sender === "user" ? "user" : "bot";
+                    displayMessage(item.content, sender, item.timestamp);
+                }
+
+            } catch (error) {
+
+                console.error("Conversation history error:", error);
+
+                displayMessage(
+                    "Your previous messages could not be loaded. You can still start a new conversation.",
+                    "bot"
+                );
+
+            }
+
+        }
+
+
+        function showTypingIndicator() {
+
+            const indicator = document.createElement("div");
+            indicator.id = "typingIndicator";
+            indicator.className = "message bot-message typing";
+            indicator.setAttribute("aria-live", "polite");
+            indicator.textContent = "Smart Support is typing...";
+            document.getElementById("chatMessages").appendChild(indicator);
+            document.getElementById("chatMessages").scrollTop =
+                document.getElementById("chatMessages").scrollHeight;
+
+        }
+
+
+        function hideTypingIndicator() {
+
+            const indicator = document.getElementById("typingIndicator");
+            if (indicator) {
+                indicator.remove();
+            }
+
+        }
+
+
+        // Send message to Django backend
+
+        async function sendMessage() {
+
+            await historyReady;
+
+            const input =
+                document.getElementById("userInput");
+
+            const sendButton =
+                document.getElementById("sendButton");
+
+            const clearButton =
+                document.getElementById("clearButton");
+
+            const message = input.value.trim();
+
+            if (message === "") {
+                return;
+            }
+
+            // Display user's message
+
+            displayMessage(message, "user");
+
+            input.value = "";
+
+            sendButton.disabled = true;
+            clearButton.disabled = true;
+            sendButton.textContent = "Sending...";
+            showTypingIndicator();
+
+            let userFacingError =
+                "Sorry, the assistant is unavailable. Please try again.";
+            const controller = new AbortController();
+            const requestTimeout = setTimeout(() => controller.abort(), 35000);
+
+            try {
+
+                // Send POST request to Django
+
+                let response;
+                try {
+                    response = await fetch("/chat/", {
+                        method: "POST",
+                        headers: {
+                            "Content-Type": "application/json",
+                            "X-CSRFToken": getCookie("csrftoken")
+                        },
+                        signal: controller.signal,
+                        body: JSON.stringify({ message: message })
+                    });
+                } catch (error) {
+                    userFacingError = error.name === "AbortError"
+                        ? "The request timed out. Check that the Gemini API is responding, then try again."
+                        : "Could not reach Django. Make sure the development server is running.";
+                    throw error;
+                }
+
+                const contentType = response.headers.get("content-type") || "";
+                if (!contentType.includes("application/json")) {
+                    userFacingError =
+                        "Django returned an unexpected server response (HTTP " +
+                        response.status + "). Check the server terminal for details.";
+                    throw new Error("Non-JSON response from server.");
+                }
+
+                const data = await response.json();
+
+                if (!response.ok) {
+                    userFacingError = data.error || userFacingError;
+                    throw new Error("Chat request failed.");
+                }
+
+                // Display chatbot response
+
+                displayMessage(data.response, "bot", data.timestamp);
+
+            }
+
+            catch (error) {
+
+                console.error("Chatbot request failed:", error.name);
+                displayMessage(userFacingError, "bot");
+
+            }
+
+            finally {
+
+                clearTimeout(requestTimeout);
+                hideTypingIndicator();
+                sendButton.disabled = false;
+                clearButton.disabled = false;
+                sendButton.textContent = "Send";
+
+                input.focus();
+
+            }
+
+        }
+
+
+        async function clearChat() {
+
+            await historyReady;
+
+            const clearButton = document.getElementById("clearButton");
+            const sendButton = document.getElementById("sendButton");
+            const chatMessages = document.getElementById("chatMessages");
+
+            clearButton.disabled = true;
+            sendButton.disabled = true;
+            clearButton.textContent = "Clearing...";
+
+            try {
+
+                const response = await fetch("/chat/clear/", {
+                    method: "POST",
+                    headers: {
+                        "X-CSRFToken": getCookie("csrftoken")
+                    }
+                });
+                const data = await response.json();
+
+                if (!response.ok || !data.cleared) {
+                    throw new Error("Could not clear this conversation.");
+                }
+
+                chatMessages.textContent = "";
+                displayMessage(
+                    "Hello! Welcome to Smart Support. How can I help you today?",
+                    "bot"
+                );
+
+            } catch {
+
+                console.error("Could not clear conversation.");
+                displayMessage(
+                    "Could not clear this conversation. Please try again.",
+                    "bot"
+                );
+
+            } finally {
+
+                clearButton.disabled = false;
+                sendButton.disabled = false;
+                clearButton.textContent = "Clear chat";
+
+            }
+
+        }
+
+
+        // Send message when Enter key is pressed
+
+        document.getElementById("userInput")
+            .addEventListener("keydown", function(event) {
+
+                if (event.key === "Enter") {
+                    sendMessage();
+                }
+
+            });
+
+        const historyReady = loadConversationHistory();
+
+    </script>
+
+</body>
+
+</html>
